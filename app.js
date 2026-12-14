@@ -135,6 +135,7 @@ const app = {
   files: new Map(), setlists: null, settings: null, sounds: [], soundFiles: new Map(),
   dirty: { setlists: false, settings: false }, version: { setlists: 0, settings: 0 }, pushTimer: 0, pushing: false,
   uploading: false, busy: false, waiting: [], tapUntil: 0, lastBeatSerial: null, browse: 0, listVersion: 0,
+  wantConnect: false, screen: 'start',
 };
 const pedalLabel = () => (app.demo ? 'Demo ' : '') + app.pedal;
 const songOf = (s) => ({ ...SONG_DEFAULTS, ...s });
@@ -213,36 +214,57 @@ setInterval(pump, 5);
 // ---------- Web MIDI: finding the pedal ----------
 
 const isPedalPort = p => /ClickPad (STOMP|Nano)/i.test(p.name || '');
-// Connect (or Try Again): the loop turns in place of the button and text right away, and runs through all six
-// shapes before the page says how it went (Tanner, Dec 14: a click that seemed to do nothing was confusing).
-async function connectMidi() {
-  showSplash({ message: 'Connecting to your STOMP…', loop: true });
-  const started = splash.shownAt;
-  try {
-    app.midi = await navigator.requestMIDIAccess({ sysex: true });
-  } catch {
-    await waitOut(started);
-    showConnect('denied');
-    return;
+// The start: "Plug in STOMP to get started". Once the browser lets the page look at MIDI devices, Connect stays
+// greyed until a STOMP is plugged in (Tanner, Dec 14). Before that (a first visit), nothing can be seen: Connect is
+// what asks the browser, so it's lit. Connect (or Try Again): the loop turns in place of the button and text at
+// once, through all six shapes before the page says how it went.
+function pedalPorts() {
+  let input = null, output = null;
+  if (app.midi) {
+    app.midi.inputs.forEach(p => { if (!input && isPedalPort(p) && p.state === 'connected') input = p; });
+    app.midi.outputs.forEach(p => { if (!output && isPedalPort(p) && p.state === 'connected') output = p; });
   }
-  app.midi.onstatechange = scanMidi;
+  return { input, output, found: !!(input && output) };
+}
+function startScreen() {
+  const found = pedalPorts().found, canLook = !!app.midi;
+  const more = [h('button', { class: 'primary', disabled: canLook && !found, onclick: connectMidi }, 'Connect')];
+  // Firefox doesn't notice a device plugged in after the page opened
+  if (canLook && !found && isFirefox) more.push(h('button', { class: 'linkish', onclick: () => location.reload() }, 'Plugged it in? Reload this page'));
+  more.push(demoLink());
+  showSplash({ message: 'Plug in STOMP to get started', more, screen: 'start' });
+}
+async function connectMidi() {
+  app.wantConnect = true;
+  showSplash({ message: 'Connecting to your STOMP…', loop: true, screen: 'connecting' });
+  const started = splash.shownAt;
+  if (!app.midi) {
+    try {
+      app.midi = await navigator.requestMIDIAccess({ sysex: true });
+      app.midi.onstatechange = scanMidi;
+    } catch {
+      await waitOut(started);
+      app.wantConnect = false;
+      showConnect('denied');
+      return;
+    }
+  }
   scanMidi();
   if (app.live || app.setlists) return;   // found it: "Gathering..." carries on from the same loop
   await waitOut(started);
-  if (!app.live && !app.setlists) showConnect('waiting');
+  if (!app.live && !app.setlists) { app.wantConnect = false; startScreen(); }
 }
 function scanMidi() {
   if (app.demo || !app.midi) return;
-  let input = null, output = null;
-  app.midi.inputs.forEach(p => { if (!input && isPedalPort(p) && p.state === 'connected') input = p; });
-  app.midi.outputs.forEach(p => { if (!output && isPedalPort(p) && p.state === 'connected') output = p; });
-  if (input && output && !app.live) {
+  const { input, output, found } = pedalPorts();
+  if (found && !app.live && app.wantConnect) {   // after Connect, and when a STOMP comes back after being unplugged
     app.input = input; app.output = output;
     input.onmidimessage = e => { app.link.feed(e.data, now()); pump(); };
     begin();
-  } else if ((!input || !output) && app.live) {
+  } else if (!found && app.live) {
     lost();
   }
+  if (app.screen === 'start') startScreen();   // Connect lights up (or greys) as a STOMP comes and goes
 }
 
 function begin() {
@@ -259,7 +281,7 @@ function lost() {
   app.live = false; app.connected = false; app.state = null;
   app.link.reset();
   updateBanner(); render();
-  if (!app.setlists) showConnect('waiting');
+  if (!app.setlists) { app.wantConnect = false; startScreen(); }
 }
 
 async function connected() {
@@ -427,6 +449,7 @@ function showSplash(opts) {
   const fresh = el.hidden || el.classList.contains('fading') || !(splash.opts && splash.opts.loop);
   if (fresh) { splash.shownAt = now(); splash.start = now(); splash.turns = randomTurns(); }
   splash.opts = opts;
+  app.screen = opts.screen || 'other';
   el.hidden = false; el.classList.remove('fading');
   for (const id of ['stage', 'sheet-wrap', 'dialog-wrap']) $(id).style.visibility = 'hidden';   // it covers everything
   layoutSplash();
@@ -444,6 +467,7 @@ function hideSplash() {
   $('stage').hidden = false;
   for (const id of ['stage', 'sheet-wrap', 'dialog-wrap']) $(id).style.visibility = 'visible';
   el.classList.add('fading');
+  app.screen = 'main';
   setTimeout(() => { if (el.classList.contains('fading')) { el.hidden = true; cancelAnimationFrame(splash.raf); splash.loop = null; } }, 620);
 }
 
@@ -451,30 +475,25 @@ const isApple = /iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platf
 // Firefox only offers MIDI access while a MIDI device is plugged in (with none, it says no at once), through a small
 // "site permission add-on" it makes for the page; and it doesn't notice a device plugged in later (reload).
 const isFirefox = /Firefox\//.test(navigator.userAgent);
+const demoLink = () => h('button', { class: 'linkish', onclick: startDemo }, 'No STOMP here? Try the demo');
 function showConnect(why) {
-  const demo = h('button', { class: 'linkish', onclick: startDemo }, 'No STOMP here? Try the demo');
+  const demo = demoLink();
   if (why === 'unsupported') {
     showSplash({ message: isApple ? 'On iPhone and iPad, use the ClickPad app.' : 'Open this page in Chrome or Edge to connect your STOMP.',
       detail: isApple ? 'Plug the STOMP into your iPhone or iPad and open ClickPad by T19 Audio.' : 'This browser can\'t talk to USB devices.', more: [demo] });
   } else if (why === 'denied' && isFirefox) {
-    showSplash({ message: 'Plug in your STOMP first, then click Try Again.',
+    showSplash({ message: 'Plug in STOMP, then click Try Again.',
       detail: 'Firefox then asks to add a permission for this page: choose Continue to Installation, then Add.',
       more: [h('button', { class: 'primary', onclick: connectMidi }, 'Try Again'), demo] });
   } else if (why === 'denied') {
     showSplash({ message: 'The browser needs permission to talk to your STOMP.',
       detail: 'Click the icon at the left end of the address bar, allow MIDI devices, then click Try Again.',
       more: [h('button', { class: 'primary', onclick: connectMidi }, 'Try Again'), demo] });
-  } else if (why === 'waiting' && isFirefox) {
-    showSplash({ message: 'Waiting for your STOMP…', detail: 'Plug it into this computer with a USB-C cable, then reload this page.', loop: true,
-      more: [h('button', { class: 'primary', onclick: () => location.reload() }, 'Reload'), demo] });
-  } else if (why === 'waiting') {
-    showSplash({ message: 'Waiting for your STOMP…', detail: 'Plug it into this computer with a USB-C cable.', loop: true, more: [demo] });
   } else if (why === 'noanswer') {
-    showSplash({ message: 'Your STOMP isn\'t answering.', detail: 'Unplug it, plug it back in, and try again.', more: [demo] });
+    showSplash({ message: 'Your STOMP isn\'t answering.', detail: 'Unplug it, plug it back in, then click Try Again.',
+      more: [h('button', { class: 'primary', onclick: () => location.reload() }, 'Try Again'), demo] });
   } else {
-    showSplash({ message: 'Plug your STOMP into this computer with a USB-C cable.',
-      detail: isFirefox ? 'Plug it in before you click Connect.' : null,
-      more: [h('button', { class: 'primary', onclick: connectMidi }, 'Connect'), demo] });
+    startScreen();
   }
 }
 function startDemo() {
@@ -1204,5 +1223,8 @@ fit();
   if (!navigator.requestMIDIAccess) { showConnect('unsupported'); return; }
   let granted = false;
   try { granted = (await navigator.permissions.query({ name: 'midi', sysex: true })).state === 'granted'; } catch { granted = false; }
-  if (granted) connectMidi(); else showConnect('start');
+  if (granted) {   // the page may look: Connect greys until a STOMP is there
+    try { app.midi = await navigator.requestMIDIAccess({ sysex: true }); app.midi.onstatechange = scanMidi; } catch { app.midi = null; }
+  }
+  startScreen();
 })();

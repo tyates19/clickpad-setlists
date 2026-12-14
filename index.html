@@ -133,9 +133,11 @@ button:disabled { cursor: default; }
 #splash .msg { font-weight: 600; color: var(--text); }
 #splash .detail { font-weight: 500; color: var(--dim); }
 #splash .more { display: flex; flex-direction: column; align-items: center; gap: 14px; }
-.primary { background: var(--blue); color: #0b1a2b; font-weight: 700; font-size: 19px; padding: 12px 34px; border-radius: 14px; }
-.primary:disabled { opacity: .45; }
-.linkish { color: var(--header); font-size: 15px; text-decoration: underline; text-underline-offset: 3px; }
+/* the app's big button (TrialButton): the ClickPad logo colors, white bold text */
+.primary { min-width: 240px; height: 48px; padding: 0 28px; border-radius: 14px; font-size: 17px; font-weight: 700; color: #fff;
+  text-shadow: 0 1px 1px rgba(0,0,0,.25); background: linear-gradient(90deg, #02d0c3, #37b2bf, #6b9ac1, #a081c2, #da6bc9); }
+.primary:disabled { background: #3a4149; color: #7d8fa6; text-shadow: none; }
+.linkish { color: var(--header); font-size: 15px; font-weight: 500; }
 .note { color: var(--dim); font-size: 13px; max-width: 520px; padding: 0 20px; line-height: 1.4; }
 
 #banner { position: fixed; top: 14px; left: 50%; transform: translateX(-50%); z-index: 4; background: #3b1d22; border: 1px solid var(--red);
