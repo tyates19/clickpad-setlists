@@ -213,15 +213,22 @@ setInterval(pump, 5);
 // ---------- Web MIDI: finding the pedal ----------
 
 const isPedalPort = p => /ClickPad (STOMP|Nano)/i.test(p.name || '');
+// Connect (or Try Again): the loop turns in place of the button and text right away, and runs through all six
+// shapes before the page says how it went (Tanner, Dec 14: a click that seemed to do nothing was confusing).
 async function connectMidi() {
+  showSplash({ message: 'Connecting to your STOMP…', loop: true });
+  const started = splash.shownAt;
   try {
     app.midi = await navigator.requestMIDIAccess({ sysex: true });
   } catch {
+    await waitOut(started);
     showConnect('denied');
     return;
   }
   app.midi.onstatechange = scanMidi;
   scanMidi();
+  if (app.live || app.setlists) return;   // found it: "Gathering..." carries on from the same loop
+  await waitOut(started);
   if (!app.live && !app.setlists) showConnect('waiting');
 }
 function scanMidi() {
@@ -272,7 +279,7 @@ async function connected() {
 async function gather() {
   app.busy = true;
   showSplash({ message: `Gathering ${app.pedal} Settings and Setlists…`, loop: true });
-  const started = now();
+  const started = splash.shownAt;   // after Connect, the same loop: the full turn counts from when it started
   const list = await get(LIST);
   if (list.status !== ST.OK) { app.busy = false; if (!app.live) return; showConnect('noanswer'); return; }
   app.files = parseList(list.data);
@@ -416,7 +423,8 @@ function layoutSplash() {
 }
 function showSplash(opts) {
   const el = $('splash');
-  const fresh = el.hidden || el.classList.contains('fading');
+  // the loop starts over (from its first shape) unless it's already turning
+  const fresh = el.hidden || el.classList.contains('fading') || !(splash.opts && splash.opts.loop);
   if (fresh) { splash.shownAt = now(); splash.start = now(); splash.turns = randomTurns(); }
   splash.opts = opts;
   el.hidden = false; el.classList.remove('fading');
