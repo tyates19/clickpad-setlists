@@ -1,0 +1,154 @@
+// The demo STOMP: a pedal's end of the link (link.js) with its files in memory and a small stand-in for the engine,
+// so the page can be tried without a pedal. It makes no sound. (The real pedal runs the shared C++ engine.)
+import { Link, MODEL, MemStorage, C, MA, writeState, SETTINGS, SETLISTS } from './link.js';
+
+export class DemoPedal {
+  constructor() {
+    this.storage = new MemStorage();
+    this.link = new Link(MODEL.STOMP);
+    this.link.storage = this.storage;
+    this.link.firmware = 'Demo';
+    this.link.onCommand = (t, a) => this.command(t, a);
+    this.link.onPress = a => this.press(a);
+    this.link.onStored = () => this.load();
+    this.s = { bpm: 72, key: 7, pendingKey: 7, meter: 0, countIn: 2, layers: 7, cue: 0, songCount: 0, clockOn: 0,
+      clickAudible: 0, padOn: 0, padKey: 7, setlistMode: 0, beat: 0, beatSerial: 0, playing: -1, transport: 0,
+      padLevel: 0, lastSong: -1, toggleStarts: 0, toggleStops: 0, keyLevel: new Array(12).fill(0),
+      outLevel: new Array(8).fill(0), padMode: 0, pendingSong: -1, lockedPresses: 0 };
+    this.songs = [];
+    this.nextBeat = 0; this.last = 0; this.sent = null; this.sentAt = -1e9; this.stopDown = -1; this.taps = [];
+    this.seed();
+  }
+
+  // A demo pedal starts with a setlist of its own, like a pedal out of the box.
+  seed() {
+    const id = n => `D3000000-0000-4000-8000-${String(n).padStart(12, '0')}`;
+    const song = (n, name, bpm, key, meter, extra = {}) => ({ id: id(n), name, bpm, key, meter, countIn: 2, padOnStart: true,
+      padOnStop: false, padSync: true, layers: 7, autoAdvance: true, padCustom: true, clickOnStart: true, countInOwn: true,
+      customClick: false, clickLevels: [0, 0, 0, -5, -16], customPad: false, padLevel: 0, countLevel: -5.5, fadeIn: 4,
+      fadeOut: 4, clickSounds: [null, null, null, null], customCount: false, countSection: true, beatTempo: false, ...extra });
+    const lists = [{ id: id(1), name: 'Demo Set', songs: [song(11, 'Blessed Be Your Name', 72, 7, 0),
+      song(12, 'Good Good Father', 64, 9, 4), song(13, 'Oceans', 66, 2, 0, { padSync: false, autoAdvance: false }),
+      song(14, 'Come Thou Fount', 90, 2, 2, { autoAdvance: false })] }];
+    const settings = { levels: [0, 0, 0, -5, -16, 0, -5.5], layers: 7, countIn: 2, padFadeIn: 4, padFadeOut: 4, trigger: 1,
+      midiClockOut: true, clickSounds: [null, null, null, null], countSound: null, padSound: null, colorDim: true,
+      colorDimButtons: 127, clickColor: 0, padColor: 1, activeSetlist: id(1) };
+    const t = Math.floor(Date.now() / 1000) - 86400;
+    const put = (name, obj) => { const d = new TextEncoder().encode(JSON.stringify(obj)); this.storage.files.set(name, { data: d, crc: crc(d), time: t }); };
+    put(SETLISTS, lists); put(SETTINGS, settings);
+    this.load();
+  }
+
+  text(name) { const f = this.storage.files.get(name); return f ? new TextDecoder().decode(f.data) : null; }
+
+  load() {
+    let settings = {}, lists = [];
+    try { settings = JSON.parse(this.text(SETTINGS) || '{}'); } catch { settings = {}; }
+    try { lists = JSON.parse(this.text(SETLISTS) || '[]'); } catch { lists = []; }
+    const active = lists.find(l => l.id && settings.activeSetlist && l.id.toUpperCase() === settings.activeSetlist.toUpperCase()) || lists[0];
+    this.songs = (active && active.songs) || [];
+    this.s.songCount = this.songs.length;
+    this.s.cue = Math.min(this.s.cue, Math.max(0, this.songs.length - 1));
+    this.s.layers = settings.layers ?? 7;
+    this.s.countIn = settings.countIn ?? 2;
+  }
+
+  song(i) { return this.songs[i] || {}; }
+
+  start() {
+    const s = this.s;
+    if (s.padMode) { s.padOn = 1; s.transport = 1; return; }
+    if (s.setlistMode && this.songs.length) {
+      const q = this.song(s.cue);
+      s.bpm = q.bpm ?? 72; s.key = s.padKey = q.key ?? 7; s.meter = q.meter ?? 0;
+      s.playing = s.cue; s.lastSong = s.cue;
+      if (q.padOnStart !== false) s.padOn = 1;
+      s.clockOn = q.clickOnStart === false ? 0 : 1;
+    } else {
+      s.clockOn = 1;
+    }
+    s.clickAudible = s.clockOn; s.transport = 1; s.toggleStarts++;
+    s.beat = 0; this.nextBeat = this.last;
+  }
+  stop() {
+    const s = this.s;
+    const q = s.setlistMode ? this.song(s.playing) : {};
+    s.clockOn = 0; s.clickAudible = 0; s.transport = 0; s.toggleStops++;
+    if (!s.setlistMode || q.padSync !== false) s.padOn = 0;
+    s.playing = -1;
+  }
+
+  command(t, a) {
+    const s = this.s;
+    switch (t) {
+      case C.START: this.start(); break;
+      case C.STOP: this.stop(); break;
+      case C.CLICK: if (s.padMode && a === 0) this.keyStep(1); else if (!s.padMode) { s.clockOn = s.clockOn ? 0 : 1; s.clickAudible = s.clockOn; this.nextBeat = this.last; } break;
+      case C.PAD: if (s.padMode && a === 0) this.keyStep(-1); else if (!s.padMode) { s.padOn = s.padOn ? 0 : 1; s.padKey = s.key; } break;
+      case C.TAP: this.tap(); break;
+      case C.TEMPO: s.bpm = Math.max(30, Math.min(300, a)); break;
+      case C.KEY: s.key = s.pendingKey = s.padKey = ((a % 12) + 12) % 12; break;
+      case C.METER: s.meter = a; break;
+      case C.MODE: s.setlistMode = a === 1 ? 1 : 0; s.padMode = a === 2 ? 1 : 0; break;
+      case C.CUE: if (this.songs.length) s.cue = Math.max(0, Math.min(this.songs.length - 1, a)); break;
+      case C.STEP: if (s.setlistMode && this.songs.length) s.cue = Math.max(0, Math.min(this.songs.length - 1, s.cue + a)); break;
+      case C.SONG: if (s.setlistMode && a < this.songs.length) s.cue = a; break;
+      case C.STARTSTOP: if (s.transport) this.stop(); else this.start(); break;
+      case C.KEYSTEP: if (s.padMode) this.keyStep(a); break;
+      case C.STOPSWITCH:
+        if (a === 1) this.stopDown = this.last;
+        else { if (this.stopDown >= 0) this.stop(); this.stopDown = -1; }
+        break;
+      default: break;
+    }
+  }
+  keyStep(d) { const s = this.s; s.key = s.pendingKey = s.padKey = ((s.key + d) % 12 + 12) % 12; }
+  tap() {
+    const now = this.last;
+    this.taps = this.taps.filter(x => now - x < 2000);
+    this.taps.push(now);
+    if (this.taps.length >= 2) {
+      const d = (this.taps[this.taps.length - 1] - this.taps[0]) / (this.taps.length - 1);
+      if (d > 0) this.s.bpm = Math.max(30, Math.min(300, Math.round(60000 / d)));
+    }
+  }
+  press(a) {
+    const map = { [MA.START]: C.START, [MA.STOP]: C.STOP, [MA.CLICK]: C.CLICK, [MA.PAD]: C.PAD, [MA.TAP]: C.TAP, [MA.STARTSTOP]: C.STARTSTOP };
+    if (a === MA.NEXT) this.command(C.STEP, 1);
+    else if (a === MA.PREV) this.command(C.STEP, -1);
+    else if (a === MA.KEYUP) this.keyStep(1);
+    else if (a === MA.KEYDOWN) this.keyStep(-1);
+    else if (a === MA.MODE) this.command(C.MODE, ((this.s.padMode ? 2 : this.s.setlistMode ? 1 : 0) + 1) % 3);
+    else if (map[a] !== undefined) this.command(map[a], 1);
+  }
+
+  poll(now) {
+    const s = this.s, dt = this.last ? now - this.last : 0;
+    this.last = now;
+    // STOP held 1.3 s: the next mode instead of stopping
+    if (this.stopDown >= 0 && now - this.stopDown >= 1300) { this.stopDown = -1; this.press(MA.MODE); }
+    if (s.clockOn) {
+      if (now >= this.nextBeat) {
+        s.beat = (s.beat + 1) % 32; s.beatSerial++;
+        this.nextBeat = Math.max(this.nextBeat, now - 1) + 60000 / Math.max(30, s.bpm);
+        if (s.clickAudible) for (let c = 0; c < 4; c++) s.outLevel[c] = c === 1 ? 0 : 0.8;
+      }
+    }
+    for (let c = 0; c < 8; c++) s.outLevel[c] *= Math.pow(0.05, dt / 1000);   // falls about 26 dB a second
+    const target = s.padOn ? 1 : 0;
+    s.padLevel += Math.sign(target - s.padLevel) * Math.min(Math.abs(target - s.padLevel), dt / 1500);
+    s.keyLevel = s.keyLevel.map((_, k) => (k === s.padKey ? s.padLevel : 0));
+    if (s.padLevel > 0.01) { s.outLevel[0] = Math.max(s.outLevel[0], 0.25 * s.padLevel); s.outLevel[2] = Math.max(s.outLevel[2], 0.3 * s.padLevel); }
+    this.link.poll(now);
+    if (this.link.connected(now) && now - this.sentAt >= 33) {
+      const b = writeState(s);
+      if (!this.sent || now - this.sentAt > 1000 || b.some((x, i) => x !== this.sent[i])) { this.link.sendState(b); this.sent = b; this.sentAt = now; }
+    }
+  }
+}
+
+function crc(bytes) {
+  let c = 0xffffffff;
+  for (let i = 0; i < bytes.length; i++) { c ^= bytes[i]; for (let k = 0; k < 8; k++) c = c & 1 ? 0xedb88320 ^ (c >>> 1) : c >>> 1; }
+  return ~c >>> 0;
+}

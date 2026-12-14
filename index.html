@@ -1,0 +1,241 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>ClickPad SetLists · ClickPad by T19 Audio</title>
+<meta name="description" content="Edit your ClickPad STOMP's setlists and settings from a computer. ClickPad by T19 Audio.">
+<link rel="icon" type="image/png" href="img/favicon.png">
+<link rel="apple-touch-icon" href="img/icon-180.png">
+<meta name="theme-color" content="#15181c">
+<style>
+:root {
+  --bg: #15181c; --panel: #22262c; --panel-edge: #3a4149; --screen: #0b1a2b; --frame: #0d0f12; --header: #9fb8d6;
+  --text: #e6edf5; --dim: #7d8fa6; --bpm: #f5a524; --key-value: #d8d8d8; --blue: #5ccbff; --teal: #02d0c3;
+  --pink: #da6bc9; --band: #12304f; --green: #4ade80; --red: #f87171; --yellow: #facc15; --amber: #f5a524;
+  --body: #2e343b; --cap-top: #d5d8dc; --cap-bottom: #a3a9b0;
+  --sheet: #1c1c1e; --row: #2c2c2e; --sep: #3a3a3c; --label2: #8e8e93; --tint: #0a84ff; --on: #30d158;
+  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Inter, "Helvetica Neue", Arial, sans-serif;
+  color-scheme: dark;
+}
+* { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+html, body { margin: 0; height: 100%; background: var(--bg); color: var(--text); overflow: hidden; }
+button { font: inherit; color: inherit; background: none; border: 0; padding: 0; cursor: pointer; }
+button:disabled { cursor: default; }
+[hidden] { display: none !important; }
+#bg { position: fixed; inset: 0; width: 100vw; height: 100vh; z-index: 0; }
+
+/* ---- The pedal: laid out in iPhone points (820 x 380), scaled to fit the window ---- */
+#stage { position: fixed; left: 50%; top: 50%; width: 820px; height: 380px; z-index: 1; transform-origin: 50% 50%; user-select: none; -webkit-user-select: none; }
+#pedal { position: absolute; inset: 0; padding: 6px 12px; display: flex; flex-direction: column; }
+.top { display: flex; align-items: center; gap: 12px; height: 40px; flex: none; }
+.brand { display: flex; align-items: flex-end; gap: 6px; }
+.brand .name { height: 38px; display: block; }
+.brand .by { display: flex; align-items: flex-end; gap: 4px; color: var(--dim); font-size: 12px; font-weight: 500; line-height: 1; }
+.brand .t19 { height: 26px; display: block; }
+.top .spacer { flex: 1; }
+.gear { width: 30px; height: 30px; color: var(--header); display: grid; place-items: center; }
+.gear svg { width: 21px; height: 21px; }
+
+.seg { position: relative; height: 32px; border-radius: 16px; background: rgba(118, 118, 128, .24); display: flex; padding: 0 2px; cursor: pointer; }
+.seg .thumb { position: absolute; top: 2px; bottom: 2px; left: 2px; border-radius: 14px; box-shadow: 0 2px 4px rgba(0,0,0,.35);
+  background: linear-gradient(90deg, #02d0c3, #37b2bf, #6b9ac1, #a081c2, #da6bc9); transition: transform .28s cubic-bezier(.3,1.25,.5,1); }
+.seg .thumb.blue { background: var(--blue); }
+.seg span { position: relative; flex: 1; display: grid; place-items: center; font-size: 13px; color: #adadad; white-space: nowrap; }
+.seg span.on { color: #fff; font-weight: 600; }
+.seg.small { height: 30px; border-radius: 15px; }
+
+.mid { display: flex; align-items: center; gap: 20px; margin-top: 11px; flex: none; }
+.bottom { display: flex; justify-content: space-between; padding: 0 67px; margin-top: auto; flex: none; }
+
+/* footswitches */
+.fb { display: flex; flex-direction: column; align-items: center; gap: 8px; flex: none; }
+.btn { position: relative; width: 84px; height: 84px; border-radius: 50%; transition: transform .12s ease-out; touch-action: none; cursor: pointer; }
+.btn.down { transform: scale(.93); transition: transform .015s linear; }
+.btn .body { position: absolute; inset: 0; border-radius: 50%; background: var(--body); }
+.btn .ring { position: absolute; inset: 0; border-radius: 50%; border: 6.3px solid; }
+.btn .lit { opacity: 0; }
+.btn .flash { opacity: 0; transition: opacity .12s ease-out; }
+.btn.down .flash.on { opacity: 1; transition: opacity .015s; }
+.btn .cap { position: absolute; inset: 14.3px; border-radius: 50%; background: linear-gradient(var(--cap-top), var(--cap-bottom)); box-shadow: 0 3px 3px rgba(0,0,0,.35); }
+.btn.down .cap { box-shadow: 0 1px 1px rgba(0,0,0,.35); }
+.btn.dimmed .cap { background: linear-gradient(#6a7077, #50555b); }
+.fb .lbl { font-size: 11px; font-weight: 700; letter-spacing: 1px; color: var(--text); white-space: nowrap; }
+.fb.dimmed .lbl { color: var(--dim); }
+
+/* the pedal's screen (340 x 196 in the app; drawn at 330 x 190) */
+.disp { flex: 1; display: flex; justify-content: center; }
+.screen { position: relative; width: 330px; height: 190.2px; border-radius: 13.6px; background: var(--frame); --s: .9706; }
+.screen .glass { position: absolute; inset: 9.7px; border-radius: 5.8px; background: var(--screen); }
+.screen .content { position: absolute; left: 21.4px; right: 21.4px; top: 17.5px; bottom: 17.5px; display: flex; flex-direction: column; }
+.meters { height: 15.5px; margin-top: 1.9px; display: flex; flex-direction: column; justify-content: space-between; flex: none; }
+.meters .m { display: flex; align-items: center; gap: 2.9px; height: 3.2px; }
+.meters .m b { width: 6.8px; text-align: right; font-size: 4.8px; color: var(--dim); font-weight: 600; line-height: 1; }
+.meters .m i { flex: 1; height: 3.2px; border-radius: 1.9px; background: rgba(255,255,255,.08); position: relative; overflow: hidden; }
+.meters .m i u { position: absolute; inset: 0; background: linear-gradient(90deg, var(--green) 0, var(--green) 62%, var(--yellow) 72%, var(--yellow) 82%, var(--red) 100%);
+  clip-path: inset(0 100% 0 0); }
+.meters .m i s { position: absolute; left: 82%; top: 0; bottom: 0; width: .73px; background: rgba(255,255,255,.75); }
+
+/* manual */
+.manual { flex: 1; display: flex; flex-direction: column; }
+.manual .row { flex: 1; display: flex; align-items: flex-end; justify-content: space-between; }
+.manual .tempo, .manual .key { display: flex; align-items: baseline; gap: 5.8px; cursor: pointer; }
+.manual .tempo b { font-size: 73.8px; font-weight: 700; color: #fff; font-variant-numeric: tabular-nums; line-height: .9; }
+.manual .tempo span, .manual .key span { font-size: 15.5px; font-weight: 600; }
+.manual .tempo span { color: var(--bpm); }
+.manual .key span { color: var(--teal); }
+.manual .key b { font-size: 73.8px; font-weight: 700; color: var(--key-value); line-height: .9; }
+.manual .meter { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; cursor: pointer; }
+.manual .meter span { font-size: 11.6px; font-weight: 600; color: var(--pink); }
+.manual .meter b { font-size: 25.2px; font-weight: 700; color: var(--text); line-height: 1.05; }
+
+/* setlist barrel */
+.setlist { position: relative; flex: 1; margin-top: 3.9px; overflow: hidden;
+  -webkit-mask-image: linear-gradient(transparent 0, #000 22%, #000 78%, transparent 100%); mask-image: linear-gradient(transparent 0, #000 22%, #000 78%, transparent 100%); }
+.setlist .list { position: absolute; left: 7.8px; right: 7.8px; top: 0; transition: transform .3s ease-out; }
+.setlist .song { position: relative; height: 46.6px; padding: 0 1.9px; display: flex; flex-direction: column; justify-content: center; cursor: pointer;
+  transform-origin: left center; transition: opacity .3s, transform .3s; white-space: nowrap; }
+.setlist .song .band { position: absolute; left: -7.8px; right: -7.8px; top: 0; bottom: 0; border-radius: 7.8px; background: var(--band); opacity: 0; transition: opacity .2s; }
+.setlist .song .band::before { content: ''; position: absolute; left: 0; top: 0; bottom: 0; width: 4.9px; border-radius: 2.4px; background: var(--blue); }
+.setlist .song.cued .band { opacity: 1; }
+.setlist .song .pbar { position: absolute; left: -7.8px; top: 0; bottom: 0; width: 4.9px; border-radius: 2.4px; opacity: 0; transition: opacity .3s, background .3s; }
+.setlist .song.marked .pbar { opacity: 1; }
+.setlist .song .t { position: relative; font-size: 14.6px; font-weight: 600; overflow: hidden; text-overflow: ellipsis; }
+.setlist .song.cued .t { font-size: 19.4px; font-weight: 700; }
+.setlist .song .t .n { color: var(--blue); }
+.setlist .song .d { position: relative; display: flex; gap: 11.6px; align-items: center; margin-top: 1.9px; font-size: 10.7px; font-weight: 600; }
+.setlist .song.cued .d { font-size: 11.6px; }
+.badge { position: relative; display: inline-grid; place-items: center; width: 1.4em; height: 1.4em; border: 1px solid var(--dim); border-radius: .22em;
+  color: var(--dim); font-weight: 900; font-size: .85em; overflow: hidden; }
+.badge::after { content: ''; position: absolute; width: 180%; height: 1.2px; background: var(--dim); transform: rotate(-45deg); }
+.setlist .back { height: 46.6px; display: flex; justify-content: center; align-items: flex-end; }
+.setlist .back button { width: 39px; height: 39px; display: grid; place-items: center; color: var(--blue); }
+.setlist .back svg { width: 21px; height: 21px; }
+.setlist .empty { color: var(--dim); font-size: 12.6px; font-weight: 600; padding-top: 6px; }
+.addlist { position: absolute; right: 0; bottom: 0; width: 46px; height: 46px; display: flex; align-items: flex-end; justify-content: flex-end; color: var(--text); z-index: 2; }
+.addlist svg { width: 17px; height: 17px; margin: 2px; }
+
+/* pad */
+.pad { flex: 1; display: grid; grid-template-columns: repeat(4, 1fr); grid-template-rows: repeat(3, 1fr); gap: 5.8px; margin-top: 5.8px; }
+.pad button { position: relative; border-radius: 7.8px; background: rgba(255,255,255,.07); font-size: 23.3px; font-weight: 700; color: var(--text); overflow: hidden; }
+.pad button .glow { position: absolute; inset: 0; background: var(--teal); opacity: 0; }
+.pad button span { position: relative; }
+.pad button.chosen { background: var(--key-value); color: #000; }
+
+/* ---- Screens over everything: connecting, gathering, sending ---- */
+#splash { position: fixed; inset: 0; z-index: 5; display: flex; flex-direction: column; align-items: center; background: transparent; transition: opacity .6s ease-in-out; }
+#splash.fading { opacity: 0; }
+#splash .logos { position: absolute; left: 0; right: 0; display: flex; justify-content: center; align-items: flex-end; }
+#splash .logos .by { color: var(--dim); font-weight: 500; line-height: 1; }
+#splash .loop { position: absolute; left: 50%; perspective-origin: 50% 50%; }
+#splash .loop .face { position: absolute; inset: 0; backface-visibility: hidden; }
+#splash .msg, #splash .detail, #splash .more { position: absolute; left: 0; right: 0; text-align: center; }
+#splash .msg { font-weight: 600; color: var(--text); }
+#splash .detail { font-weight: 500; color: var(--dim); }
+#splash .more { display: flex; flex-direction: column; align-items: center; gap: 14px; }
+.primary { background: var(--blue); color: #0b1a2b; font-weight: 700; font-size: 19px; padding: 12px 34px; border-radius: 14px; }
+.primary:disabled { opacity: .45; }
+.linkish { color: var(--header); font-size: 15px; text-decoration: underline; text-underline-offset: 3px; }
+.note { color: var(--dim); font-size: 13px; max-width: 520px; padding: 0 20px; line-height: 1.4; }
+
+#banner { position: fixed; top: 14px; left: 50%; transform: translateX(-50%); z-index: 4; background: #3b1d22; border: 1px solid var(--red);
+  color: #ffd9dc; padding: 9px 18px; border-radius: 12px; font-size: 14px; font-weight: 600; box-shadow: 0 8px 24px rgba(0,0,0,.5); white-space: nowrap; }
+
+/* ---- Sheets (settings, setlists, songs, imports), like the app's iOS sheets ---- */
+#sheet-wrap { position: fixed; inset: 0; z-index: 3; background: rgba(0,0,0,.55); display: flex; align-items: center; justify-content: center; }
+#sheet { width: min(560px, 94vw); height: min(760px, 90vh); background: var(--sheet); border-radius: 14px; overflow: hidden; display: flex; flex-direction: column;
+  box-shadow: 0 20px 60px rgba(0,0,0,.6); }
+.bar { flex: none; height: 52px; display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; padding: 0 14px; border-bottom: .5px solid var(--sep); }
+.bar .title { font-size: 17px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 300px; }
+.bar .l { justify-self: start; } .bar .r { justify-self: end; }
+.bar button { color: var(--tint); font-size: 17px; }
+.bar button.bold { font-weight: 600; }
+.bar button:disabled { color: #48484a; }
+.page { flex: 1; overflow-y: auto; padding: 6px 18px 30px; }
+.sec { margin-top: 22px; }
+.sec .h { color: var(--label2); font-size: 13px; text-transform: uppercase; padding: 0 14px 7px; letter-spacing: .2px; }
+.sec .f { color: var(--label2); font-size: 13px; padding: 7px 14px 0; line-height: 1.35; }
+.rows { background: var(--row); border-radius: 10px; overflow: hidden; }
+.r { min-height: 44px; padding: 8px 14px; display: flex; align-items: center; gap: 10px; font-size: 17px; position: relative; }
+.r + .r::before { content: ''; position: absolute; left: 14px; right: 0; top: 0; height: .5px; background: var(--sep); }
+.r .grow { flex: 1; min-width: 0; }
+.r .v { color: var(--label2); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.r.tap { cursor: pointer; }
+.r.tap:hover { background: #333336; }
+.r.button { color: var(--tint); cursor: pointer; }
+.r.button.destructive { color: #ff453a; }
+.r.button.disabled { color: #48484a; cursor: default; }
+.r .chev { color: #5a5a5e; font-size: 15px; }
+.r .sub { color: var(--label2); font-size: 13px; margin-top: 2px; }
+.r input[type=text] { flex: 1; background: transparent; border: 0; color: var(--text); font: inherit; outline: none; min-width: 0; }
+.r select { background: transparent; border: 0; color: var(--label2); font: inherit; outline: none; text-align: right; text-align-last: right; cursor: pointer; max-width: 60%; }
+.r select option, .r select optgroup { background: #2c2c2e; color: var(--text); text-align: left; }
+.r.col { flex-direction: column; align-items: stretch; gap: 6px; }
+.r.col .line { display: flex; justify-content: space-between; }
+.r .seg { width: 100%; }
+.tag { color: var(--green); font-size: 13px; font-weight: 700; }
+.icon { width: 30px; height: 30px; display: grid; place-items: center; color: var(--label2); border-radius: 8px; font-size: 15px; }
+.icon:hover { background: #3a3a3c; color: var(--text); }
+.icon.del { color: #ff453a; }
+.problem { color: #ff453a; font-size: 15px; }
+/* switches */
+.sw { position: relative; width: 51px; height: 31px; flex: none; cursor: pointer; }
+.sw input { opacity: 0; position: absolute; inset: 0; margin: 0; cursor: pointer; }
+.sw i { position: absolute; inset: 0; border-radius: 16px; background: #39393d; transition: background .2s; pointer-events: none; }
+.sw i::after { content: ''; position: absolute; left: 2px; top: 2px; width: 27px; height: 27px; border-radius: 50%; background: #fff; box-shadow: 0 2px 4px rgba(0,0,0,.3); transition: transform .2s; }
+.sw input:checked + i { background: var(--on); }
+.sw input:checked + i::after { transform: translateX(20px); }
+/* sliders */
+.slider { position: relative; height: 28px; }
+.slider input { width: 100%; margin: 0; height: 28px; accent-color: var(--tint); cursor: pointer; }
+.slider .unity { position: absolute; top: 6px; width: 2px; height: 16px; background: rgba(255,255,255,.55); pointer-events: none; }
+
+/* small dialogs: tempo, key, meter, confirm, rename */
+#dialog-wrap { position: fixed; inset: 0; z-index: 6; background: rgba(0,0,0,.5); display: flex; align-items: center; justify-content: center; }
+#dialog { width: min(380px, 92vw); background: #2a2a2d; border-radius: 16px; padding: 18px; box-shadow: 0 20px 60px rgba(0,0,0,.6); }
+#dialog h3 { margin: 0 0 6px; text-align: center; font-size: 18px; }
+#dialog p { margin: 0 0 14px; text-align: center; color: #c7c7cc; font-size: 14px; line-height: 1.4; }
+#dialog .grid { display: grid; gap: 10px; margin-bottom: 14px; }
+#dialog .grid button { min-height: 50px; border-radius: 10px; background: rgba(255,255,255,.08); font-size: 21px; font-weight: 700; }
+#dialog .grid button.sel { background: var(--key-value); color: #000; }
+#dialog .acts { display: flex; gap: 10px; }
+#dialog .acts button { flex: 1; padding: 11px; border-radius: 11px; background: rgba(255,255,255,.1); font-size: 16px; font-weight: 600; }
+#dialog .acts button.go { background: var(--tint); }
+#dialog .acts button.danger { background: #ff453a; }
+#dialog input[type=text], #dialog input[type=number], #dialog select { width: 100%; padding: 10px 12px; border-radius: 10px; border: 1px solid #48484a; background: #1c1c1e;
+  color: var(--text); font: inherit; font-size: 17px; margin-bottom: 14px; }
+#dialog .tempo { display: flex; align-items: center; gap: 10px; margin-bottom: 14px; }
+#dialog .tempo input { margin: 0; text-align: center; font-size: 30px; font-weight: 700; }
+#dialog .tempo button { width: 52px; height: 52px; border-radius: 12px; background: rgba(255,255,255,.1); font-size: 26px; font-weight: 700; flex: none; }
+#dialog .two { display: flex; gap: 10px; }
+#dialog .two label { flex: 1; color: var(--header); font-size: 12px; font-weight: 600; text-align: center; }
+</style>
+</head>
+<body>
+<canvas id="bg"></canvas>
+
+<div id="stage" hidden>
+  <div id="pedal">
+    <div class="top">
+      <div class="brand"><img class="name" src="img/clickpad_name.png" alt="ClickPad"><div class="by">by <img class="t19" src="img/t19_logo.png" alt="T19 Audio"></div></div>
+      <div class="spacer"></div>
+      <div class="seg" id="mode" style="width:230px" role="radiogroup" aria-label="Mode"></div>
+      <button class="gear" id="gear" aria-label="Settings"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M19.4 13a7.6 7.6 0 0 0 0-2l2.1-1.6a.5.5 0 0 0 .1-.6l-2-3.5a.5.5 0 0 0-.6-.2l-2.5 1a7.3 7.3 0 0 0-1.7-1l-.4-2.6a.5.5 0 0 0-.5-.4h-4a.5.5 0 0 0-.5.4l-.4 2.6a7.3 7.3 0 0 0-1.7 1l-2.5-1a.5.5 0 0 0-.6.2l-2 3.5a.5.5 0 0 0 .1.6L4.6 11a7.6 7.6 0 0 0 0 2l-2.1 1.6a.5.5 0 0 0-.1.6l2 3.5c.1.2.4.3.6.2l2.5-1c.5.4 1.1.7 1.7 1l.4 2.6c0 .2.2.4.5.4h4c.3 0 .5-.2.5-.4l.4-2.6c.6-.3 1.2-.6 1.7-1l2.5 1c.2.1.5 0 .6-.2l2-3.5a.5.5 0 0 0-.1-.6L19.4 13zM12 15.5A3.5 3.5 0 1 1 12 8.5a3.5 3.5 0 0 1 0 7z"/></svg></button>
+    </div>
+    <div class="mid">
+      <div id="b-stop"></div>
+      <div class="disp"><div class="screen"><div class="glass"></div><div class="content" id="content"></div></div></div>
+      <div id="b-click"></div>
+    </div>
+    <div class="bottom"><div id="b-start"></div><div id="b-tap"></div><div id="b-pad"></div></div>
+  </div>
+</div>
+
+<div id="banner" hidden></div>
+<div id="splash" hidden></div>
+<div id="sheet-wrap" hidden><div id="sheet"></div></div>
+<div id="dialog-wrap" hidden><div id="dialog"></div></div>
+
+<script type="module" src="app.js"></script>
+</body>
+</html>
