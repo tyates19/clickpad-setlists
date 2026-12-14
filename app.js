@@ -440,21 +440,32 @@ function hideSplash() {
 }
 
 const isApple = /iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+// Firefox only offers MIDI access while a MIDI device is plugged in (with none, it says no at once), through a small
+// "site permission add-on" it makes for the page; and it doesn't notice a device plugged in later (reload).
+const isFirefox = /Firefox\//.test(navigator.userAgent);
 function showConnect(why) {
   const demo = h('button', { class: 'linkish', onclick: startDemo }, 'No STOMP here? Try the demo');
   if (why === 'unsupported') {
     showSplash({ message: isApple ? 'On iPhone and iPad, use the ClickPad app.' : 'Open this page in Chrome or Edge to connect your STOMP.',
       detail: isApple ? 'Plug the STOMP into your iPhone or iPad and open ClickPad by T19 Audio.' : 'This browser can\'t talk to USB devices.', more: [demo] });
+  } else if (why === 'denied' && isFirefox) {
+    showSplash({ message: 'Plug in your STOMP first, then click Try Again.',
+      detail: 'Firefox then asks to add a permission for this page: choose Continue to Installation, then Add.',
+      more: [h('button', { class: 'primary', onclick: connectMidi }, 'Try Again'), demo] });
   } else if (why === 'denied') {
     showSplash({ message: 'The browser needs permission to talk to your STOMP.',
-      detail: 'Allow MIDI devices for this page (the icon in the address bar), then try again.',
+      detail: 'Click the icon at the left end of the address bar, allow MIDI devices, then click Try Again.',
       more: [h('button', { class: 'primary', onclick: connectMidi }, 'Try Again'), demo] });
+  } else if (why === 'waiting' && isFirefox) {
+    showSplash({ message: 'Waiting for your STOMP…', detail: 'Plug it into this computer with a USB-C cable, then reload this page.', loop: true,
+      more: [h('button', { class: 'primary', onclick: () => location.reload() }, 'Reload'), demo] });
   } else if (why === 'waiting') {
     showSplash({ message: 'Waiting for your STOMP…', detail: 'Plug it into this computer with a USB-C cable.', loop: true, more: [demo] });
   } else if (why === 'noanswer') {
     showSplash({ message: 'Your STOMP isn\'t answering.', detail: 'Unplug it, plug it back in, and try again.', more: [demo] });
   } else {
     showSplash({ message: 'Plug your STOMP into this computer with a USB-C cable.',
+      detail: isFirefox ? 'Plug it in before you click Connect.' : null,
       more: [h('button', { class: 'primary', onclick: connectMidi }, 'Connect'), demo] });
   }
 }
