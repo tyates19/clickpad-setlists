@@ -18,6 +18,7 @@ export class DemoPedal {
     this.songs = [];
     this.g = new Array(12).fill(0);   // the pad's fade in each key, 0..1 (as the engine's pad voices)
     this.fadeIn = 4; this.fadeOut = 4;
+    this.countLeft = 0;   // count-in beats still to come
     this.nextBeat = 0; this.last = 0; this.sent = null; this.sentAt = -1e9; this.stopDown = -1; this.taps = [];
     this.seed();
   }
@@ -67,7 +68,9 @@ export class DemoPedal {
       s.playing = s.cue; s.lastSong = s.cue;
       if (q.padOnStart !== false) s.padOn = 1;
       s.clockOn = q.clickOnStart === false ? 0 : 1;
+      this.countLeft = this.countBeats(q.customCount ? q.countIn ?? s.countIn : s.countIn, s.meter);
     } else {
+      if (!s.clockOn) this.countLeft = this.countBeats(s.countIn, s.meter);
       s.clockOn = 1;
     }
     s.clickAudible = s.clockOn; s.transport = 1; s.toggleStarts++;
@@ -76,7 +79,7 @@ export class DemoPedal {
   stop() {
     const s = this.s;
     const q = s.setlistMode ? this.song(s.playing) : {};
-    s.clockOn = 0; s.clickAudible = 0; s.transport = 0; s.toggleStops++;
+    s.clockOn = 0; s.clickAudible = 0; s.transport = 0; s.toggleStops++; this.countLeft = 0;
     if (!s.setlistMode || q.padSync !== false) s.padOn = 0;
     s.playing = -1;
   }
@@ -86,7 +89,7 @@ export class DemoPedal {
     switch (t) {
       case C.START: this.start(); break;
       case C.STOP: this.stop(); break;
-      case C.CLICK: if (s.padMode && a === 0) this.keyStep(1); else if (!s.padMode) { s.clockOn = s.clockOn ? 0 : 1; s.clickAudible = s.clockOn; this.nextBeat = this.last; } break;
+      case C.CLICK: if (s.padMode && a === 0) this.keyStep(1); else if (!s.padMode) { s.clockOn = s.clockOn ? 0 : 1; s.clickAudible = s.clockOn; this.nextBeat = this.last; this.countLeft = 0; } break;   // click on its own: no count-in
       case C.PAD: if (s.padMode && a === 0) this.keyStep(-1); else if (!s.padMode) { s.padOn = s.padOn ? 0 : 1; s.padKey = s.key; } break;
       case C.TAP: this.tap(); break;
       case C.TEMPO: s.bpm = Math.max(30, Math.min(300, a)); break;
@@ -109,6 +112,11 @@ export class DemoPedal {
     }
   }
   // Pad mode: KEY ▲ / KEY ▼ move the white box a half step; the pad stays where it is until START (as on the pedal).
+  // The count-in's length in the demo's beats (quarter notes): 1 or 2 bars of the meter.
+  countBeats(bars, meter) {
+    const [b, n] = [[4, 4], [2, 4], [3, 4], [6, 4], [6, 8], [3, 8]][meter] || (meter > 100 ? [Math.floor((meter - 100) / 10), meter % 10] : [4, 4]);
+    return Math.max(0, bars | 0) * Math.max(1, Math.round(n === 8 ? b / 2 : b));
+  }
   keyStep(d) { const s = this.s; s.key = s.pendingKey = ((s.key + d) % 12 + 12) % 12; }
   tap() {
     if (this.s.padMode && !this.s.clockOn) return;   // pad mode: only for a click still running from another mode
@@ -139,7 +147,9 @@ export class DemoPedal {
       if (now >= this.nextBeat) {
         s.beat = (s.beat + 1) % 32; s.beatSerial++;
         this.nextBeat = Math.max(this.nextBeat, now - 1) + 60000 / Math.max(30, s.bpm);
-        if (s.clickAudible) for (let c = 0; c < 4; c++) s.outLevel[c] = c === 1 ? 0 : 0.8;
+        // The meters as on a STOMP with all four XLRs plugged in: 1 click, 2 count-in, 3 and 4 the pad (L and R).
+        if (s.clickAudible) { s.outLevel[0] = 0.8; if (this.countLeft > 0) s.outLevel[1] = 0.8; }
+        if (this.countLeft > 0) this.countLeft--;
       }
     }
     for (let c = 0; c < 8; c++) s.outLevel[c] *= Math.pow(0.05, dt / 1000);   // falls about 26 dB a second
@@ -155,7 +165,7 @@ export class DemoPedal {
       return g * g * (3 - 2 * g);
     });
     s.padLevel = Math.max(...s.keyLevel);
-    if (s.padLevel > 0.01) { s.outLevel[0] = Math.max(s.outLevel[0], 0.25 * s.padLevel); s.outLevel[2] = Math.max(s.outLevel[2], 0.3 * s.padLevel); }
+    if (s.padLevel > 0.01) for (const c of [2, 3]) s.outLevel[c] = Math.max(s.outLevel[c], 0.55 * s.padLevel * (0.94 + 0.06 * Math.sin(now / (c === 2 ? 170 : 210))));
     this.link.poll(now);
     if (this.link.connected(now) && now - this.sentAt >= 33) {
       const b = writeState(s);
