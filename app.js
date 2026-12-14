@@ -525,6 +525,20 @@ const isApple = /iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platf
 // "site permission add-on" it makes for the page; and it doesn't notice a device plugged in later (reload).
 const isFirefox = /Firefox\//.test(navigator.userAgent);
 const isMobile = /Android|Mobile/i.test(navigator.userAgent);   // phones and tablets show the browser's box elsewhere
+// Phones and tablets: the browser's bars only hide when a page scrolls, and this one doesn't, so it goes full screen
+// instead (Tanner, Dec 14). A browser allows that only on a tap: the first tap on the pedal screen does it, and a
+// button by the gear brings it back after leaving full screen (the phone's back gesture).
+const canFull = isMobile && !!document.fullscreenEnabled && !!document.documentElement.requestFullscreen;
+let autoFull = canFull;
+function goFull() { autoFull = false; document.documentElement.requestFullscreen({ navigationUI: 'hide' }).catch(() => {}); }
+function updateFull() { $('full').hidden = !canFull || !!document.fullscreenElement; }
+document.addEventListener('fullscreenchange', updateFull);
+$('full').onclick = goFull;
+updateFull();
+addEventListener('pointerup', () => {
+  if (autoFull && !document.fullscreenElement && $('splash').hidden && $('sheet-wrap').hidden && $('dialog-wrap').hidden) goFull();
+}, true);
+
 // Phones (not tablets: their browsers leave "Mobile" out) held upright get "Please turn phone sideways" at the top of
 // the pedal screen; the pedal itself just fits the width (Tanner, Dec 14).
 if (/Mobile/i.test(navigator.userAgent)) {

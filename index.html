@@ -36,6 +36,7 @@ button:disabled { cursor: default; }
 .top .spacer { flex: 1; }
 .gear { width: 30px; height: 30px; color: var(--header); display: grid; place-items: center; }
 .gear svg { width: 21px; height: 21px; }
+#full[hidden] { display: none; }
 
 .seg { position: relative; height: 32px; border-radius: 16px; background: rgba(118, 118, 128, .24); display: flex; padding: 0 2px; cursor: pointer; }
 .seg .thumb { position: absolute; top: 2px; bottom: 2px; left: 2px; border-radius: 14px; box-shadow: 0 2px 4px rgba(0,0,0,.35);
@@ -237,6 +238,7 @@ button:disabled { cursor: default; }
       <div class="brand"><img class="name" src="img/clickpad_name.png" alt="ClickPad"><div class="by">by <img class="t19" src="img/t19_logo.png" alt="T19 Audio"></div></div>
       <div class="spacer"></div>
       <div class="seg" id="mode" style="width:230px" role="radiogroup" aria-label="Mode"></div>
+      <button class="gear" id="full" aria-label="Full screen" hidden><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5"/></svg></button>
       <button class="gear" id="gear" aria-label="Settings"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M19.4 13a7.6 7.6 0 0 0 0-2l2.1-1.6a.5.5 0 0 0 .1-.6l-2-3.5a.5.5 0 0 0-.6-.2l-2.5 1a7.3 7.3 0 0 0-1.7-1l-.4-2.6a.5.5 0 0 0-.5-.4h-4a.5.5 0 0 0-.5.4l-.4 2.6a7.3 7.3 0 0 0-1.7 1l-2.5-1a.5.5 0 0 0-.6.2l-2 3.5a.5.5 0 0 0 .1.6L4.6 11a7.6 7.6 0 0 0 0 2l-2.1 1.6a.5.5 0 0 0-.1.6l2 3.5c.1.2.4.3.6.2l2.5-1c.5.4 1.1.7 1.7 1l.4 2.6c0 .2.2.4.5.4h4c.3 0 .5-.2.5-.4l.4-2.6c.6-.3 1.2-.6 1.7-1l2.5 1c.2.1.5 0 .6-.2l2-3.5a.5.5 0 0 0-.1-.6L19.4 13zM12 15.5A3.5 3.5 0 1 1 12 8.5a3.5 3.5 0 0 1 0 7z"/></svg></button>
     </div>
     <div class="mid">
