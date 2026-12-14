@@ -499,7 +499,7 @@ function showSplash(opts) {
   app.screen = opts.screen || 'other';
   showCue(opts.cue || null);
   el.hidden = false; el.classList.remove('fading');
-  for (const id of ['stage', 'sheet-wrap', 'dialog-wrap']) $(id).style.visibility = 'hidden';   // it covers everything
+  for (const id of ['stage', 'sheet-wrap', 'dialog-wrap', 'turn']) $(id).style.visibility = 'hidden';   // it covers everything
   layoutSplash();
 }
 // Only the detail line changes (the loop keeps turning).
@@ -513,7 +513,7 @@ function hideSplash() {
   const el = $('splash');
   if (el.hidden) return;
   $('stage').hidden = false;
-  for (const id of ['stage', 'sheet-wrap', 'dialog-wrap']) $(id).style.visibility = 'visible';
+  for (const id of ['stage', 'sheet-wrap', 'dialog-wrap', 'turn']) $(id).style.visibility = 'visible';
   el.classList.add('fading');
   app.screen = 'main';
   showCue(null);
@@ -525,6 +525,15 @@ const isApple = /iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platf
 // "site permission add-on" it makes for the page; and it doesn't notice a device plugged in later (reload).
 const isFirefox = /Firefox\//.test(navigator.userAgent);
 const isMobile = /Android|Mobile/i.test(navigator.userAgent);   // phones and tablets show the browser's box elsewhere
+// Phones (not tablets: their browsers leave "Mobile" out) held upright get "Please turn phone sideways" at the top of
+// the pedal screen; the pedal itself just fits the width (Tanner, Dec 14).
+if (/Mobile/i.test(navigator.userAgent)) {
+  document.body.classList.add('phone');
+  const icon = svg('<rect x="7" y="2.5" width="10" height="17" rx="2" fill="none" stroke="currentColor" stroke-width="2"/>' +
+    '<path d="M20 13.5a8 8 0 0 1-6.5 7.8M13.5 21.3l2.2-1.9M13.5 21.3l2.4 1.4" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>');
+  icon.setAttribute('width', 22); icon.setAttribute('height', 22);
+  $('turn').append(icon, document.createTextNode('Please turn phone sideways'));
+}
 
 // Chrome and Edge (on a computer) show their permission box, and the site-information icon, at the top left, just
 // above the page: an arrow points there (Tanner, Dec 14). 'allow': the box asking to use MIDI devices hangs below
