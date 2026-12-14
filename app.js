@@ -468,9 +468,11 @@ function startDemo() {
 
 // ---------- the pedal on the screen ----------
 
+// The pedal grows with the window, but no bigger than on an 11-inch tablet (Tanner, Dec 14: a big monitor made it huge).
+const MAX_SCALE = 1.45;   // 820 x 380 points -> about 1190 x 550, an 11-inch iPad's layout in landscape
 let k = 1;
 function fit() {
-  k = clamp(Math.min(innerWidth / 820, innerHeight / 380), 0.3, 3);
+  k = clamp(Math.min(innerWidth / 820, innerHeight / 380), 0.3, MAX_SCALE);
   $('stage').style.transform = `translate(-50%, -50%) scale(${k})`;
   drawBackground(k);
   layoutSplash();
