@@ -232,7 +232,10 @@ function startScreen() {
   // Firefox doesn't notice a device plugged in after the page opened
   if (canLook && !found && isFirefox) more.push(h('button', { class: 'linkish', onclick: () => location.reload() }, 'Plugged it in? Reload this page'));
   more.push(demoLink());
-  showSplash({ message: 'Plug in STOMP to get started', more, screen: 'start' });
+  // A first visit: say what the browser is about to ask (it asks once; after that it remembers this page)
+  const detail = canLook ? null : isFirefox ? 'The first time, Firefox asks to add a permission for this page: choose Continue to Installation, then Add.'
+    : 'The first time, your browser asks to use MIDI devices: choose Allow.';
+  showSplash({ message: 'Plug in STOMP to get started', detail, more, screen: 'start' });
 }
 async function connectMidi() {
   app.wantConnect = true;
