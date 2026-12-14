@@ -118,9 +118,9 @@ button:disabled { cursor: default; }
 /* pad */
 .pad { flex: 1; display: grid; grid-template-columns: repeat(4, 1fr); grid-template-rows: repeat(3, 1fr); gap: 5.8px; margin-top: 5.8px; }
 .pad button { position: relative; border-radius: 7.8px; background: rgba(255,255,255,.07); font-size: 23.3px; font-weight: 700; color: var(--text); overflow: hidden; }
+.pad button .wb { position: absolute; left: 0; top: 0; width: 100%; height: 100%; border-radius: 7.8px; background: var(--key-value); pointer-events: none; will-change: transform; }
 .pad button .glow { position: absolute; inset: 0; background: var(--teal); opacity: 0; }
 .pad button span { position: relative; }
-.pad button.chosen { background: var(--key-value); color: #000; }
 
 /* ---- Screens over everything: connecting, gathering, sending ---- */
 #splash { position: fixed; inset: 0; z-index: 5; display: flex; flex-direction: column; align-items: center; background: transparent; transition: opacity .6s ease-in-out; }

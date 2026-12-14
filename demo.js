@@ -16,6 +16,8 @@ export class DemoPedal {
       padLevel: 0, lastSong: -1, toggleStarts: 0, toggleStops: 0, keyLevel: new Array(12).fill(0),
       outLevel: new Array(8).fill(0), padMode: 0, pendingSong: -1, lockedPresses: 0 };
     this.songs = [];
+    this.g = new Array(12).fill(0);   // the pad's fade in each key, 0..1 (as the engine's pad voices)
+    this.fadeIn = 4; this.fadeOut = 4;
     this.nextBeat = 0; this.last = 0; this.sent = null; this.sentAt = -1e9; this.stopDown = -1; this.taps = [];
     this.seed();
   }
@@ -51,6 +53,7 @@ export class DemoPedal {
     this.s.cue = Math.min(this.s.cue, Math.max(0, this.songs.length - 1));
     this.s.layers = settings.layers ?? 7;
     this.s.countIn = settings.countIn ?? 2;
+    this.fadeIn = settings.padFadeIn ?? 4; this.fadeOut = settings.padFadeOut ?? 4;
   }
 
   song(i) { return this.songs[i] || {}; }
@@ -135,9 +138,18 @@ export class DemoPedal {
       }
     }
     for (let c = 0; c < 8; c++) s.outLevel[c] *= Math.pow(0.05, dt / 1000);   // falls about 26 dB a second
-    const target = s.padOn ? 1 : 0;
-    s.padLevel += Math.sign(target - s.padLevel) * Math.min(Math.abs(target - s.padLevel), dt / 1500);
-    s.keyLevel = s.keyLevel.map((_, k) => (k === s.padKey ? s.padLevel : 0));
+    // The pad fades as on the pedal: in over the fade-in time, out over the fade-out time (a song's own, when it has
+    // them, else the global ones); a key change fades the old key out as the new one fades in. Shown on an S-curve.
+    const q = s.setlistMode && s.lastSong >= 0 ? this.song(s.lastSong) : null;
+    const fin = Math.max(0.1, q && q.customPad ? q.fadeIn ?? this.fadeIn : this.fadeIn);
+    const fout = Math.max(0.1, q && q.customPad ? q.fadeOut ?? this.fadeOut : this.fadeOut);
+    s.keyLevel = this.g.map((g, k) => {
+      const target = s.padOn && k === s.padKey ? 1 : 0;
+      g = target > g ? Math.min(target, g + dt / 1000 / fin) : Math.max(target, g - dt / 1000 / fout);
+      this.g[k] = g;
+      return g * g * (3 - 2 * g);
+    });
+    s.padLevel = Math.max(...s.keyLevel);
     if (s.padLevel > 0.01) { s.outLevel[0] = Math.max(s.outLevel[0], 0.25 * s.padLevel); s.outLevel[2] = Math.max(s.outLevel[2], 0.3 * s.padLevel); }
     this.link.poll(now);
     if (this.link.connected(now) && now - this.sentAt >= 33) {

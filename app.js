@@ -720,15 +720,56 @@ function updateManual(s) {
   $('m-meter').textContent = meterText(s.meter);
 }
 
+// Pad mode (PadScreen): the white box is one piece behind the screen, seen only through the keys, like windows. KEY ▲ /
+// KEY ▼ slide it to the next key with the slide switches' spring, and the gaps between the keys hide it as it passes; a
+// tapped key gets it straight away. Each key shows its own window onto the box (its copy, clipped by the key). The
+// pad's color glows above it, as loud as the pad is in each key (Tanner, Dec 14: as in the app).
+const padBox = { x: 0, y: 0, vx: 0, vy: 0, tx: 0, ty: 0, key: -1, tapped: null, raf: 0, last: 0, dirty: false };
 function padEl() {
-  return h('div', { class: 'pad' }, ...KEYS.map((name, i) => h('button', { 'data-k': i, onclick: () => cmd(C.KEY, i) }, h('i', { class: 'glow' }), h('span', null, name))));
+  padBox.key = -1;   // the first update puts it in place, without a slide
+  return h('div', { class: 'pad' }, ...KEYS.map((name, i) => h('button', { 'data-k': i, onclick: () => { padBox.tapped = i; cmd(C.KEY, i); } },
+    h('b', { class: 'wb' }), h('i', { class: 'glow' }), h('span', null, name))));
+}
+function placeBox() {
+  const bs = document.querySelectorAll('.pad button');
+  if (bs.length < 12) return;
+  const px = bs[1].offsetLeft - bs[0].offsetLeft, py = bs[4].offsetTop - bs[0].offsetTop;
+  padBox.dirty = !px || !py;   // not laid out yet (the pedal hidden): placed on a later update
+  if (padBox.dirty) return;
+  bs.forEach((b, i) => { b.firstChild.style.transform = `translate(${(padBox.x - i % 4) * px}px,${(padBox.y - Math.floor(i / 4)) * py}px)`; });
+}
+// The spring of the slide switches (iPhone/iPad: response 0.28 s, damping 0.78; Android: stiffness 504). A new step
+// during a slide carries its motion into the next one.
+function padSlide(t) {
+  const dt = Math.min(0.05, Math.max(0, (t - padBox.last) / 1000));
+  padBox.last = t;
+  const K = 504, D = 2 * 0.78 * Math.sqrt(K), n = Math.max(1, Math.ceil(dt / 0.002)), step = dt / n;
+  for (let j = 0; j < n; j++) {
+    padBox.vx += (-K * (padBox.x - padBox.tx) - D * padBox.vx) * step; padBox.x += padBox.vx * step;
+    padBox.vy += (-K * (padBox.y - padBox.ty) - D * padBox.vy) * step; padBox.y += padBox.vy * step;
+  }
+  const done = Math.abs(padBox.x - padBox.tx) + Math.abs(padBox.y - padBox.ty) < 0.002 && Math.abs(padBox.vx) + Math.abs(padBox.vy) < 0.02;
+  if (done) { padBox.x = padBox.tx; padBox.y = padBox.ty; padBox.vx = padBox.vy = 0; }
+  placeBox();
+  padBox.raf = done || !document.querySelector('.pad') ? 0 : requestAnimationFrame(padSlide);
 }
 function updatePad(s) {
   const key = ((s.key % 12) + 12) % 12;
+  if (key !== padBox.key) {
+    padBox.tx = key % 4; padBox.ty = Math.floor(key / 4);
+    if (padBox.key < 0 || padBox.tapped === key) {   // straight there
+      cancelAnimationFrame(padBox.raf); padBox.raf = 0;
+      padBox.x = padBox.tx; padBox.y = padBox.ty; padBox.vx = padBox.vy = 0;
+      placeBox();
+    } else if (!padBox.raf) {
+      padBox.last = performance.now();
+      padBox.raf = requestAnimationFrame(padSlide);
+    }
+    padBox.key = key; padBox.tapped = null;
+  } else if (padBox.dirty) placeBox();
   document.querySelectorAll('.pad button').forEach((b, i) => {
-    b.classList.toggle('chosen', i === key);
     const lv = clamp(s.keyLevel[i] || 0, 0, 1);
-    b.firstChild.style.opacity = i === key ? 0 : lv;
+    b.children[1].style.opacity = lv;
     b.style.color = i === key ? '#000' : css(mix(rgb(COL.text), [0, 0, 0], lv));
   });
 }
