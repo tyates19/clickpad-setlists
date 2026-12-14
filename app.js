@@ -250,7 +250,7 @@ async function connectMidi() {
     try {
       app.midi = await navigator.requestMIDIAccess({ sysex: true });
       app.midi.onstatechange = scanMidi;
-      if (asking) { showCue(null); splashDetail(''); }
+      if (asking) { splashDetail(''); showCue(null); }
     } catch {
       showCue(null);
       await waitOut(started);
@@ -425,33 +425,70 @@ function loopFrame() {
   el.innerHTML = (p < 1 ? face(step, sg * 90 * p, 1 - 0.85 * p) : '') + (p > 0 ? face(step + 1, sg * 90 * (p - 1), 0.15 + 0.85 * p) : '');
   splash.raf = requestAnimationFrame(loopFrame);
 }
+// The logo is sized from the window's height, and from its width too, so a skinny window (or a phone held upright)
+// shows all of it (Tanner, Dec 14). The lines under it flow in one column, so a line that wraps pushes the
+// ones below it down instead of running into them. In a skinny window the whole group is centered top to bottom.
+const LOGO_ROW = 2.95;   // the logo row's width, in logo heights: the name 1.87, "by" with its gaps 0.4, T19 0.68
 function layoutSplash() {
   const o = splash.opts, el = $('splash');
   if (!o || el.hidden) return;
-  const H = innerHeight, logoH = Math.min(H * 0.34, 220);
-  const logoY = H / 2 - logoH * 0.2975, logoBottom = logoY + logoH / 2;
-  const hasText = !!(o.message || o.more);
-  const loopY = hasText ? logoBottom + (H - logoBottom) * 0.34 : (logoBottom + H) / 2;
-  const loopS = logoH * 0.385;
-  el.innerHTML = '';
-  el.append(h('div', { class: 'logos', style: `top:${logoY - logoH / 2}px;height:${logoH}px;gap:${logoH * 0.12}px` },
-    h('img', { src: 'img/clickpad_name.png', alt: 'ClickPad', style: `height:${logoH}px` }),
-    h('div', { style: `display:flex;align-items:flex-end;gap:${logoH * 0.06}px` },
-      h('span', { class: 'by', style: `font-size:${logoH * 0.16}px` }, 'by'),
-      h('img', { src: 'img/t19_logo.png', alt: 'T19 Audio', style: `height:${logoH * 0.55}px` }))));
-  splash.loop = null;
-  let y = loopY + loopS * 0.5 + logoH * 0.16;
-  if (o.loop) {
-    splash.loop = h('div', { class: 'loop', style: `width:${loopS}px;height:${loopS}px;top:${loopY - loopS / 2}px;margin-left:${-loopS / 2}px;opacity:0;transition:opacity .45s ease-out` });
-    el.append(splash.loop);
-  } else {
-    y = loopY - logoH * 0.05;
+  splash.moved = false;
+  build(0, innerHeight);
+  // If the arrow to the browser's box would sit on the logo, everything moves down below it (a smaller or skinny window).
+  const cue = $('cue');
+  if (!cue.hidden && cue.children.length) {
+    let bottom = 0, left = Infinity, right = 0;
+    for (const c of cue.children) { const r = c.getBoundingClientRect(); bottom = Math.max(bottom, r.bottom); left = Math.min(left, r.left); right = Math.max(right, r.right); }
+    const lg = splash.logoBox, reserve = bottom + 16;
+    if (bottom > lg.top && right > lg.left && left < lg.right && innerHeight - reserve >= 260) { build(reserve, innerHeight - reserve); splash.moved = true; }
   }
-  if (o.message) el.append(h('div', { class: 'msg', style: `top:${y - logoH * 0.08}px;font-size:${Math.max(15, logoH * 0.12)}px` }, o.message));
-  if (o.detail) el.append(h('div', { class: 'detail', style: `top:${y + logoH * 0.1}px;font-size:${Math.max(12, logoH * 0.095)}px` }, o.detail));
-  if (o.more) el.append(h('div', { class: 'more', style: `top:${y + logoH * (o.detail ? 0.32 : 0.16)}px` }, o.more));
   cancelAnimationFrame(splash.raf);
   if (splash.loop) splash.raf = requestAnimationFrame(loopFrame);
+
+  // Lays everything out in the band from top0, H tall.
+  function build(top0, H) {
+    const W = innerWidth;
+    const byHeight = Math.min(H * 0.34, 220), byWidth = (W - 32) / LOGO_ROW;
+    const logoH = Math.min(byHeight, byWidth);
+    const Hv = byWidth < byHeight ? Math.min(H, Math.max(logoH / 0.34, 300)) : H;   // the height it's laid out for: less than H in a skinny window
+    const logoY = Hv / 2 - logoH * 0.2975, logoBottom = logoY + logoH / 2;
+    const hasText = !!(o.message || o.more);
+    const loopY = hasText ? logoBottom + (Hv - logoBottom) * 0.34 : (logoBottom + Hv) / 2;
+    const loopS = logoH * 0.385;
+    el.innerHTML = '';
+    el.append(h('div', { class: 'logos', style: `top:${logoY - logoH / 2}px;height:${logoH}px;gap:${logoH * 0.12}px` },
+      h('img', { src: 'img/clickpad_name.png', alt: 'ClickPad', style: `height:${logoH}px` }),
+      h('div', { style: `display:flex;align-items:flex-end;gap:${logoH * 0.06}px` },
+        h('span', { class: 'by', style: `font-size:${logoH * 0.16}px` }, 'by'),
+        h('img', { src: 'img/t19_logo.png', alt: 'T19 Audio', style: `height:${logoH * 0.55}px` }))));
+    splash.loop = null;
+    let y = loopY + loopS * 0.5 + logoH * 0.16;
+    if (o.loop) {
+      splash.loop = h('div', { class: 'loop', style: `width:${loopS}px;height:${loopS}px;top:${loopY - loopS / 2}px;margin-left:${-loopS / 2}px;opacity:0;transition:opacity .45s ease-out` });
+      el.append(splash.loop);
+    } else {
+      y = loopY - logoH * 0.05;
+    }
+    // the message, the detail and the buttons, spaced as before when each fits on one line
+    const msgF = Math.max(15, logoH * 0.12), detF = Math.max(13, logoH * 0.095);
+    const col = h('div', { class: 'col', style: `top:${y - logoH * 0.08}px` });
+    if (o.message) col.append(h('div', { class: 'msg', style: `font-size:${msgF}px;line-height:1.2` }, o.message));
+    if (o.detail) col.append(h('div', { class: 'detail', style: `font-size:${detF}px;line-height:1.25;margin-top:${o.message ? Math.max(4, logoH * 0.18 - msgF * 1.2) : 0}px` }, o.detail));
+    if (o.more) {
+      const gap = o.detail ? logoH * 0.22 - detF * 1.25 : logoH * 0.24 - msgF * 1.2;
+      col.append(h('div', { class: 'more', style: `margin-top:${o.message || o.detail ? Math.max(10, gap) : 0}px` }, o.more));
+    }
+    if (col.childNodes.length) el.append(col);
+    // in a skinny window, everything is centered top to bottom in the band
+    let shift = top0;
+    if (Hv < H) {
+      const bottom = Math.max(col.childNodes.length ? col.getBoundingClientRect().bottom : 0, splash.loop ? loopY + loopS / 2 : 0, logoBottom);
+      shift += Math.max(0, (H - (bottom - (logoY - logoH / 2))) / 2 - (logoY - logoH / 2));
+    }
+    if (shift) for (const c of el.children) c.style.top = `${parseFloat(c.style.top) + shift}px`;
+    const rowW = logoH * LOGO_ROW;
+    splash.logoBox = { top: logoY - logoH / 2 + shift, left: (W - rowW) / 2, right: (W + rowW) / 2 };
+  }
 }
 function showSplash(opts) {
   const el = $('splash');
@@ -493,20 +530,24 @@ const isMobile = /Android|Mobile/i.test(navigator.userAgent);   // phones and ta
 // above the page: an arrow points there (Tanner, Dec 14). 'allow': the box asking to use MIDI devices hangs below
 // the address bar, so the pointer sits under it, pointing up. 'icon': the icon at the left end of the address bar.
 function showCue(kind) {
-  const el = $('cue');
+  const el = $('cue'), moved = splash.moved;
+  splash.moved = false;
   el.hidden = !kind;
   el.innerHTML = '';
-  if (!kind) return;
+  if (!kind) {   // when everything moved down out of the arrow's way, it goes back
+    if (moved && !$('splash').hidden && !$('splash').classList.contains('fading')) layoutSplash();
+    return;
+  }
   const arrow = (w, hgt, d) => { const a = svg(`<path d="${d}" fill="none" stroke="currentColor" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"/>`, 100);
     a.setAttribute('width', w); a.setAttribute('height', hgt); a.classList.add('arrow'); return a; };
   if (kind === 'allow') {
     const a = arrow(90, 90, 'M50 92 L50 10 M24 36 L50 10 L76 36');
-    a.style.left = '170px'; a.style.top = '170px';
-    el.append(a, h('div', { class: 'pill', style: 'left:110px;top:268px' }, 'Click Allow in the box up here'));
+    a.style.left = '40px'; a.style.top = '170px';
+    el.append(a, h('div', { class: 'pill', style: 'left:16px;top:268px' }, h('div', {}, 'Click Allow in the box'), h('div', {}, 'up here')));
   } else {
     const a = arrow(84, 84, 'M92 92 L14 14 M14 50 L14 14 L50 14');
     a.style.left = '10px'; a.style.top = '4px';
-    el.append(a, h('div', { class: 'pill', style: 'left:84px;top:84px' }, 'Click this icon, then allow MIDI devices'));
+    el.append(a, h('div', { class: 'pill', style: 'left:84px;top:84px;max-width:calc(100vw - 96px)' }, 'Click this icon, then allow MIDI devices'));
   }
 }
 const demoLink = () => h('button', { class: 'linkish', onclick: startDemo }, 'No STOMP here? Try the demo');
