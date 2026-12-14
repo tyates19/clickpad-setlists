@@ -734,8 +734,9 @@ function updatePad(s) {
 }
 
 // Setlist mode (SetlistScreen): the cued song in the middle, the others fading and tilting away; tap one to cue it,
-// double-click to edit it; the + opens the setlists; two arrows after the last song cue the first.
+// double-click or press and hold to edit it; the + opens the setlists; two arrows after the last song cue the first.
 const ROW = 46.6;
+let held = false;   // a press and hold just opened a song: the click that ends it doesn't cue
 function setlistEl() {
   const list = activeList(), songs = list ? list.songs : [];
   const wrap = h('div', { style: 'position:relative;flex:1;display:flex;flex-direction:column' });
@@ -754,8 +755,18 @@ function setlistEl() {
           h('span', null, h('span', { style: 'color:var(--bpm)' }, 'TEMPO: '), h('span', { style: 'color:#fff' }, song.bpm)),
           h('span', null, h('span', { style: 'color:var(--teal)' }, 'KEY: '), h('span', { style: 'color:var(--key-value)' }, keyText(song.key))),
           h('span', null, h('span', { style: 'color:var(--pink)' }, 'METER: '), h('span', null, meterText(song.meter))), ...badges));
-      row.onclick = () => { app.browse = 0; cmd(C.CUE, i); };
+      row.onclick = () => { if (held) { held = false; return; } app.browse = 0; cmd(C.CUE, i); };
       row.ondblclick = () => openSheet(songPage(list.id, q.id), true);
+      // press and hold opens the song too, as in the app (and on a phone or tablet, where double-tapping is awkward)
+      row.onpointerdown = e => {
+        held = false;
+        const x = e.clientX, y = e.clientY;
+        const timer = setTimeout(() => { held = true; openSheet(songPage(list.id, q.id), true); }, 500);
+        const end = () => { clearTimeout(timer); removeEventListener('pointerup', end); removeEventListener('pointercancel', end); removeEventListener('pointermove', move); };
+        const move = m => { if (Math.hypot(m.clientX - x, m.clientY - y) > 10) end(); };
+        addEventListener('pointerup', end); addEventListener('pointercancel', end); addEventListener('pointermove', move);
+      };
+      row.oncontextmenu = e => e.preventDefault();   // a long press on a touchscreen would open the browser's menu
       return row;
     });
     const back = songs.length > 1 ? h('div', { class: 'back' }, h('button', { 'aria-label': 'Back to the first song', onclick: e => { e.stopPropagation(); app.browse = 0; cmd(C.CUE, 0); } },
@@ -896,7 +907,9 @@ function drawSheet(keepScroll) {
   const old = el.querySelector('.page'), top = keepScroll && old ? old.scrollTop : 0;
   if (old && keepScroll && page.scroll !== undefined) page.scroll = top;
   const barBtn = b => b ? h('button', { class: b.bold ? 'bold' : '', disabled: !!b.disabled, onclick: b.action }, b.label) : h('span');
-  const back = sheet.stack.length > 1 ? { label: '‹ Back', action: popPage } : { label: 'Done', action: closeSheet, bold: !page.right };
+  // alone, a page with its own Done on the right (a song opened from the pedal screen) has nothing on the left
+  const ownDone = page.right && page.right().label === 'Done';
+  const back = sheet.stack.length > 1 ? { label: '‹ Back', action: popPage } : ownDone ? null : { label: 'Done', action: closeSheet, bold: !page.right };
   const body = h('div', { class: 'page' }, ...page.body());
   el.innerHTML = '';
   el.append(h('div', { class: 'bar' }, h('div', { class: 'l' }, barBtn(page.left || back)), h('div', { class: 'title' }, page.title()), h('div', { class: 'r' }, barBtn(page.right && page.right()))), body);

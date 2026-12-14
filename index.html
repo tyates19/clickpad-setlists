@@ -93,7 +93,7 @@ button:disabled { cursor: default; }
 .setlist { position: relative; flex: 1; margin-top: 3.9px; overflow: hidden;
   -webkit-mask-image: linear-gradient(transparent 0, #000 22%, #000 78%, transparent 100%); mask-image: linear-gradient(transparent 0, #000 22%, #000 78%, transparent 100%); }
 .setlist .list { position: absolute; left: 7.8px; right: 7.8px; top: 0; transition: transform .3s ease-out; }
-.setlist .song { position: relative; height: 46.6px; padding: 0 1.9px; display: flex; flex-direction: column; justify-content: center; cursor: pointer;
+.setlist .song { position: relative; height: 46.6px; padding: 0 1.9px; display: flex; flex-direction: column; justify-content: center; cursor: pointer; -webkit-touch-callout: none;
   transform-origin: left center; transition: opacity .3s, transform .3s; white-space: nowrap; }
 .setlist .song .band { position: absolute; left: -7.8px; right: -7.8px; top: 0; bottom: 0; border-radius: 7.8px; background: var(--band); opacity: 0; transition: opacity .2s; }
 .setlist .song .band::before { content: ''; position: absolute; left: 0; top: 0; bottom: 0; width: 4.9px; border-radius: 2.4px; background: var(--blue); }
