@@ -233,19 +233,26 @@ function startScreen() {
   if (canLook && !found && isFirefox) more.push(h('button', { class: 'linkish', onclick: () => location.reload() }, 'Plugged it in? Reload this page'));
   more.push(demoLink());
   // A first visit: say what the browser is about to ask (it asks once; after that it remembers this page)
-  const detail = canLook ? null : isFirefox ? 'The first time, Firefox asks to add a permission for this page: choose Continue to Installation, then Add.'
-    : 'The first time, your browser asks to use MIDI devices: choose Allow.';
+  const detail = canLook ? null : isFirefox ? 'The first time you connect STOMP, Firefox asks to add a permission for this page: choose Continue to Installation, then Add.'
+    : 'The first time you connect STOMP, your browser asks to use MIDI devices: choose Allow.';
   showSplash({ message: 'Plug in STOMP to get started', detail, more, screen: 'start' });
 }
 async function connectMidi() {
   app.wantConnect = true;
-  showSplash({ message: 'Connecting to your STOMP…', loop: true, screen: 'connecting' });
+  let asking = false;   // the browser is about to show its "allow MIDI devices" box
+  if (!app.midi && !isFirefox && !isMobile) {
+    try { asking = (await navigator.permissions.query({ name: 'midi', sysex: true })).state === 'prompt'; } catch { asking = false; }
+  }
+  showSplash({ message: 'Connecting to your STOMP…', detail: asking ? 'Click Allow in the box at the top left of this window.' : null,
+    loop: true, screen: 'connecting', cue: asking ? 'allow' : null });
   const started = splash.shownAt;
   if (!app.midi) {
     try {
       app.midi = await navigator.requestMIDIAccess({ sysex: true });
       app.midi.onstatechange = scanMidi;
+      if (asking) { showCue(null); splashDetail(''); }
     } catch {
+      showCue(null);
       await waitOut(started);
       app.wantConnect = false;
       showConnect('denied');
@@ -453,6 +460,7 @@ function showSplash(opts) {
   if (fresh) { splash.shownAt = now(); splash.start = now(); splash.turns = randomTurns(); }
   splash.opts = opts;
   app.screen = opts.screen || 'other';
+  showCue(opts.cue || null);
   el.hidden = false; el.classList.remove('fading');
   for (const id of ['stage', 'sheet-wrap', 'dialog-wrap']) $(id).style.visibility = 'hidden';   // it covers everything
   layoutSplash();
@@ -471,6 +479,7 @@ function hideSplash() {
   for (const id of ['stage', 'sheet-wrap', 'dialog-wrap']) $(id).style.visibility = 'visible';
   el.classList.add('fading');
   app.screen = 'main';
+  showCue(null);
   setTimeout(() => { if (el.classList.contains('fading')) { el.hidden = true; cancelAnimationFrame(splash.raf); splash.loop = null; } }, 620);
 }
 
@@ -478,6 +487,28 @@ const isApple = /iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platf
 // Firefox only offers MIDI access while a MIDI device is plugged in (with none, it says no at once), through a small
 // "site permission add-on" it makes for the page; and it doesn't notice a device plugged in later (reload).
 const isFirefox = /Firefox\//.test(navigator.userAgent);
+const isMobile = /Android|Mobile/i.test(navigator.userAgent);   // phones and tablets show the browser's box elsewhere
+
+// Chrome and Edge (on a computer) show their permission box, and the site-information icon, at the top left, just
+// above the page: an arrow points there (Tanner, Dec 14). 'allow': the box asking to use MIDI devices hangs below
+// the address bar, so the pointer sits under it, pointing up. 'icon': the icon at the left end of the address bar.
+function showCue(kind) {
+  const el = $('cue');
+  el.hidden = !kind;
+  el.innerHTML = '';
+  if (!kind) return;
+  const arrow = (w, hgt, d) => { const a = svg(`<path d="${d}" fill="none" stroke="currentColor" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"/>`, 100);
+    a.setAttribute('width', w); a.setAttribute('height', hgt); a.classList.add('arrow'); return a; };
+  if (kind === 'allow') {
+    const a = arrow(90, 90, 'M50 92 L50 10 M24 36 L50 10 L76 36');
+    a.style.left = '170px'; a.style.top = '170px';
+    el.append(a, h('div', { class: 'pill', style: 'left:110px;top:268px' }, 'Click Allow in the box up here'));
+  } else {
+    const a = arrow(84, 84, 'M92 92 L14 14 M14 50 L14 14 L50 14');
+    a.style.left = '10px'; a.style.top = '4px';
+    el.append(a, h('div', { class: 'pill', style: 'left:84px;top:84px' }, 'Click this icon, then allow MIDI devices'));
+  }
+}
 const demoLink = () => h('button', { class: 'linkish', onclick: startDemo }, 'No STOMP here? Try the demo');
 function showConnect(why) {
   const demo = demoLink();
@@ -491,7 +522,7 @@ function showConnect(why) {
   } else if (why === 'denied') {
     showSplash({ message: 'The browser needs permission to talk to your STOMP.',
       detail: 'Click the icon at the left end of the address bar, allow MIDI devices, then click Try Again.',
-      more: [h('button', { class: 'primary', onclick: connectMidi }, 'Try Again'), demo] });
+      more: [h('button', { class: 'primary', onclick: connectMidi }, 'Try Again'), demo], cue: isMobile ? null : 'icon' });
   } else if (why === 'noanswer') {
     showSplash({ message: 'Your STOMP isn\'t answering.', detail: 'Unplug it, plug it back in, then click Try Again.',
       more: [h('button', { class: 'primary', onclick: () => location.reload() }, 'Try Again'), demo] });
