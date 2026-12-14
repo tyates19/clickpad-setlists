@@ -60,7 +60,7 @@ export class DemoPedal {
 
   start() {
     const s = this.s;
-    if (s.padMode) { s.padOn = 1; s.transport = 1; return; }
+    if (s.padMode) { s.padOn = 1; s.padKey = s.key; return; }   // the pad plays in the white box's key (crossfading from another)
     if (s.setlistMode && this.songs.length) {
       const q = this.song(s.cue);
       s.bpm = q.bpm ?? 72; s.key = s.padKey = q.key ?? 7; s.meter = q.meter ?? 0;
@@ -90,13 +90,16 @@ export class DemoPedal {
       case C.PAD: if (s.padMode && a === 0) this.keyStep(-1); else if (!s.padMode) { s.padOn = s.padOn ? 0 : 1; s.padKey = s.key; } break;
       case C.TAP: this.tap(); break;
       case C.TEMPO: s.bpm = Math.max(30, Math.min(300, a)); break;
-      case C.KEY: s.key = s.pendingKey = s.padKey = ((a % 12) + 12) % 12; break;
+      case C.KEY: s.key = s.pendingKey = ((a % 12) + 12) % 12; if (s.padOn) s.padKey = s.key; break;   // a playing pad follows at once
       case C.METER: s.meter = a; break;
-      case C.MODE: s.setlistMode = a === 1 ? 1 : 0; s.padMode = a === 2 ? 1 : 0; break;
+      case C.MODE:   // into pad mode, the white box starts on the key the pad is playing in
+        if (a === 2 && !s.padMode && s.padOn) s.key = s.pendingKey = s.padKey;
+        s.setlistMode = a === 1 ? 1 : 0; s.padMode = a === 2 ? 1 : 0; break;
       case C.CUE: if (this.songs.length) s.cue = Math.max(0, Math.min(this.songs.length - 1, a)); break;
       case C.STEP: if (s.setlistMode && this.songs.length) s.cue = Math.max(0, Math.min(this.songs.length - 1, s.cue + a)); break;
       case C.SONG: if (s.setlistMode && a < this.songs.length) s.cue = a; break;
-      case C.STARTSTOP: if (s.transport) this.stop(); else this.start(); break;
+      case C.STARTSTOP:   // pad mode: stops only when the pad already plays in the white box's key
+        if (s.padMode ? s.padOn && s.padKey === s.key : s.transport) this.stop(); else this.start(); break;
       case C.KEYSTEP: if (s.padMode) this.keyStep(a); break;
       case C.STOPSWITCH:
         if (a === 1) this.stopDown = this.last;
@@ -105,8 +108,10 @@ export class DemoPedal {
       default: break;
     }
   }
-  keyStep(d) { const s = this.s; s.key = s.pendingKey = s.padKey = ((s.key + d) % 12 + 12) % 12; }
+  // Pad mode: KEY ▲ / KEY ▼ move the white box a half step; the pad stays where it is until START (as on the pedal).
+  keyStep(d) { const s = this.s; s.key = s.pendingKey = ((s.key + d) % 12 + 12) % 12; }
   tap() {
+    if (this.s.padMode && !this.s.clockOn) return;   // pad mode: only for a click still running from another mode
     const now = this.last;
     this.taps = this.taps.filter(x => now - x < 2000);
     this.taps.push(now);
@@ -119,8 +124,8 @@ export class DemoPedal {
     const map = { [MA.START]: C.START, [MA.STOP]: C.STOP, [MA.CLICK]: C.CLICK, [MA.PAD]: C.PAD, [MA.TAP]: C.TAP, [MA.STARTSTOP]: C.STARTSTOP };
     if (a === MA.NEXT) this.command(C.STEP, 1);
     else if (a === MA.PREV) this.command(C.STEP, -1);
-    else if (a === MA.KEYUP) this.keyStep(1);
-    else if (a === MA.KEYDOWN) this.keyStep(-1);
+    else if (a === MA.KEYUP) { if (this.s.padMode) this.keyStep(1); }
+    else if (a === MA.KEYDOWN) { if (this.s.padMode) this.keyStep(-1); }
     else if (a === MA.MODE) this.command(C.MODE, ((this.s.padMode ? 2 : this.s.setlistMode ? 1 : 0) + 1) % 3);
     else if (map[a] !== undefined) this.command(map[a], 1);
   }
