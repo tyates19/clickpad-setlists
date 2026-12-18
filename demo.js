@@ -69,6 +69,9 @@ export class DemoPedal {
       s.padOn = q.padOnStart !== false ? 1 : 0;   // a song with its pad off stops the pad the last song left playing
       s.clockOn = q.clickOnStart === false ? 0 : 1;
       this.countLeft = this.countBeats(q.customCount ? q.countIn ?? s.countIn : s.countIn, s.meter);
+      // Auto-advance, as on the pedal: the next song is cued once the count-in is over (see poll)
+      this.autoCue = q.autoAdvance !== false && s.cue + 1 < this.songs.length;
+      if (this.autoCue && !s.clockOn) { this.autoCue = false; s.cue++; }   // no click: no count-in to wait for
     } else {
       if (!s.clockOn) this.countLeft = this.countBeats(s.countIn, s.meter);
       s.clockOn = 1;
@@ -79,7 +82,7 @@ export class DemoPedal {
   stop() {
     const s = this.s;
     const q = s.setlistMode ? this.song(s.playing) : {};
-    s.clockOn = 0; s.clickAudible = 0; s.transport = 0; s.toggleStops++; this.countLeft = 0;
+    s.clockOn = 0; s.clickAudible = 0; s.transport = 0; s.toggleStops++; this.countLeft = 0; this.autoCue = false;
     if (!s.setlistMode || q.padSync !== false) s.padOn = 0;
     s.playing = -1;
   }
@@ -150,6 +153,7 @@ export class DemoPedal {
         // The meters as on a STOMP with all four XLRs plugged in: 1 click, 2 count-in, 3 and 4 the pad (L and R).
         if (s.clickAudible) { s.outLevel[0] = 0.8; if (this.countLeft > 0) s.outLevel[1] = 0.8; }
         if (this.countLeft > 0) this.countLeft--;
+        if (this.autoCue && this.countLeft === 0) { this.autoCue = false; if (s.playing >= 0) s.cue = Math.min(this.songs.length - 1, s.playing + 1); }
       }
     }
     for (let c = 0; c < 8; c++) s.outLevel[c] *= Math.pow(0.05, dt / 1000);   // falls about 26 dB a second

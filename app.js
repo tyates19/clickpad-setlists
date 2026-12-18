@@ -173,10 +173,12 @@ app.link.onState = bytes => {
   if (!s) return;
   if (s.clockOn && app.lastBeatSerial !== null && s.beatSerial !== app.lastBeatSerial) app.tapUntil = now() + 90;
   app.lastBeatSerial = s.beatSerial;
-  const cueMoved = !app.state || app.state.cue !== s.cue;
+  // As in the app: a new cue, or a song starting, stopping or waiting for the bar line, brings the list back to the cued song
+  const o = app.state;
+  const listMoved = !o || o.cue !== s.cue || o.playing !== s.playing || o.pendingSong !== s.pendingSong || o.transport !== s.transport;
   app.state = s;
   if (now() - app.modeSentAt > 600) app.mode = s.padMode ? 2 : s.setlistMode ? 1 : 0;
-  if (cueMoved) app.browse = 0;
+  if (listMoved && !listDrag) app.browse = 0;
   render();
 };
 app.link.onChanged = async name => {   // changed on the pedal itself: take it, unless changes of ours are waiting
@@ -789,9 +791,12 @@ function updatePad(s) {
 }
 
 // Setlist mode (SetlistScreen): the cued song in the middle, the others fading and tilting away; tap one to cue it,
-// double-click or press and hold to edit it; the + opens the setlists; two arrows after the last song cue the first.
+// double-click or press and hold to edit it; drag, flick or scroll the wheel to browse (never changes the cue); the +
+// opens the setlists; two arrows after the last song cue the first.
 const ROW = 46.6;
-let held = false;   // a press and hold just opened a song: the click that ends it doesn't cue
+let held = false;       // a press and hold just opened a song: the click that ends it doesn't cue
+let listDrag = null;    // a drag on the setlist in progress
+let dragged = false;    // a drag just ended: the click that ends it doesn't cue
 function setlistEl() {
   const list = activeList(), songs = list ? list.songs : [];
   const wrap = h('div', { style: 'position:relative;flex:1;display:flex;flex-direction:column' });
@@ -810,7 +815,7 @@ function setlistEl() {
           h('span', null, h('span', { style: 'color:var(--bpm)' }, 'TEMPO: '), h('span', { style: 'color:#fff' }, song.bpm)),
           h('span', null, h('span', { style: 'color:var(--teal)' }, 'KEY: '), h('span', { style: 'color:var(--key-value)' }, keyText(song.key))),
           h('span', null, h('span', { style: 'color:var(--pink)' }, 'METER: '), h('span', null, meterText(song.meter))), ...badges));
-      row.onclick = () => { if (held) { held = false; return; } app.browse = 0; cmd(C.CUE, i); };
+      row.onclick = () => { if (held || dragged) { held = dragged = false; return; } app.browse = 0; cmd(C.CUE, i); };
       row.ondblclick = () => openSheet(songPage(list.id, q.id), true);
       // press and hold opens the song too, as in the app (and on a phone or tablet, where double-tapping is awkward)
       row.onpointerdown = e => {
@@ -833,6 +838,44 @@ function setlistEl() {
       app.browse = clamp(app.browse + Math.sign(e.deltaY), -cue, songs.length - 1 - cue);
       renderScreen();
     };
+    // Drag or flick (a finger on a phone or tablet, or a mouse), as in the app: the list follows, then the nearest
+    // song snaps to the middle; a flick carries on a few songs. Browsing never changes the cue (a tap does).
+    const browseLimit = v => { const cue = app.state ? app.state.cue : 0; return clamp(v, -cue, songs.length - 1 - cue); };
+    box.onpointerdown = e => {
+      if (e.button > 0) return;
+      dragged = false;
+      listDrag = { id: e.pointerId, y0: e.clientY, b0: app.browse, moved: false, pts: [[e.timeStamp, e.clientY]] };
+    };
+    box.onpointermove = e => {
+      const d = listDrag;
+      if (!d || e.pointerId !== d.id) return;
+      const dy = e.clientY - d.y0;
+      if (!d.moved) {
+        if (Math.abs(dy) < 8) return;
+        d.moved = true; d.y0 = e.clientY; box.classList.add('dragging');
+        try { box.setPointerCapture(e.pointerId); } catch {}
+      }
+      d.pts.push([e.timeStamp, e.clientY]); if (d.pts.length > 6) d.pts.shift();
+      app.browse = browseLimit(d.b0 - (e.clientY - d.y0) / ROW);
+      renderScreen();
+    };
+    const dragEnd = e => {
+      const d = listDrag;
+      if (!d || e.pointerId !== d.id) return;
+      listDrag = null;
+      if (!d.moved) return;
+      dragged = true; setTimeout(() => { dragged = false; }, 400);
+      const [t0, y0] = d.pts[0], [t1, y1] = d.pts[d.pts.length - 1];
+      const v = t1 > t0 && e.type !== 'pointercancel' ? (y1 - y0) / (t1 - t0) : 0;   // px per ms; a flick throws on
+      const target = browseLimit(Math.round(app.browse - (v * 180) / ROW));
+      const listEl = box.querySelector('.list');
+      listEl.style.transitionDuration = `${Math.min(0.7, 0.25 + 0.06 * Math.abs(target - app.browse))}s`;
+      box.classList.remove('dragging');
+      app.browse = target;
+      renderScreen();
+      setTimeout(() => { listEl.style.transitionDuration = ''; }, 750);
+    };
+    box.onpointerup = dragEnd; box.onpointercancel = dragEnd;
     wrap.append(box);
   }
   wrap.append(h('button', { class: 'addlist', 'aria-label': 'Add or edit setlists', onclick: () => openSheet(libraryPage()) },
