@@ -66,7 +66,7 @@ export class DemoPedal {
       const q = this.song(s.cue);
       s.bpm = q.bpm ?? 72; s.key = s.padKey = q.key ?? 7; s.meter = q.meter ?? 0;
       s.playing = s.cue; s.lastSong = s.cue;
-      if (q.padOnStart !== false) s.padOn = 1;
+      s.padOn = q.padOnStart !== false ? 1 : 0;   // a song with its pad off stops the pad the last song left playing
       s.clockOn = q.clickOnStart === false ? 0 : 1;
       this.countLeft = this.countBeats(q.customCount ? q.countIn ?? s.countIn : s.countIn, s.meter);
     } else {
