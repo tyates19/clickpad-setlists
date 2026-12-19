@@ -1322,7 +1322,7 @@ function setlistPage(id) {
       return [
         page.editing && sec(null, [btnRow('Delete Setlist', () => deleteSetlist(l, popPage), { destructive: true })]),
         sec(null, [textRow('Setlist name', l.name, v => { l.name = v; changed('setlists'); document.querySelector('#sheet .bar .title').textContent = v; }),
-          loaded ? h('div', { class: 'r', style: 'color:var(--green)' }, '✓ Loaded on the pedal screen') : btnRow('Load this setlist', () => { loadSetlist(l.id); drawSheet(true); })]),
+          loaded ? h('div', { class: 'r', style: 'color:var(--green)' }, '✓ This setlist is live') : btnRow('Load this setlist', () => { loadSetlist(l.id); drawSheet(true); })]),
         sec(`Songs (${l.songs.length} of ${LIMITS.songs})`, [
           ...l.songs.map((q, n) => {
             const song = songOf(q);
